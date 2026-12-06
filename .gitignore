@@ -11,12 +11,21 @@ __pycache__/
 venv/
 env/
 .env
+.env.*
+!.env.example
+!.env.buggy.example
 
 # Test output and Playwright artifacts
 test-results/
 playwright-report/
 blob-report/
 report.html
+report-phase2.html
+report-phase3.html
+report-phase4-prod.html
+report-phase4-buggy.html
+report-phase5-prod.html
+report-phase5-buggy.html
 reports/
 artifacts/
 trace.zip
@@ -31,3 +40,8 @@ Thumbs.db
 .auth/
 playwright/.auth/
 *storage_state*.json
+*storage-state*.json
+
+# Separate upstream checkout; do not redistribute its source.
+.toolshop-upstream/
+docker-logs.txt

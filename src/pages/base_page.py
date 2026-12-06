@@ -17,7 +17,7 @@ class BasePage:
     def url_for(self, path: str = "/") -> str:
         """Return an application URL that respects the configured route prefix."""
 
-        normalised_path = "" if path in {"", "/"} else f"/{path.lstrip('/')}"
+        normalised_path = ("/" if self.settings.route_prefix else "") if path in {"", "/"} else f"/{path.lstrip('/')}"
         route_prefix = self.settings.route_prefix.rstrip("/")
         return f"{self.settings.base_url}{route_prefix}{normalised_path}"
 
@@ -38,6 +38,15 @@ class BasePage:
 
     @property
     def github_footer_link(self) -> Locator:
-        """Return the common footer link that opens Toolshop's GitHub project."""
+        """Return Toolshop's GitHub project link, scoped to the page footer.
 
-        return self.by_test_id("footer-learn-github")
+        The pinned self-hosted release does not expose a ``data-test`` value for
+        this link.  Its semantic anchor, exact project destination, and footer
+        scope are stable.  The explicit test-id branch retains compatibility
+        with the public BUGGY deployment verified in Phase 7.
+        """
+
+        return self.page.locator(
+            "footer a[href='https://github.com/testsmith-io/practice-software-testing'], "
+            "a[data-test='footer-learn-github'][href='https://github.com/testsmith-io/practice-software-testing']"
+        )

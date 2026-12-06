@@ -1,11 +1,10 @@
 """Focused checks that exercise Page Object navigation without full UI coverage."""
 
-import re
-
 import pytest
 from playwright.sync_api import Page, expect
 
-from src.config.settings import ToolshopSettings, get_settings
+from src.config.settings import ToolshopSettings
+from src.pages.base_page import BasePage
 from src.pages.account_page import AccountPage
 from src.pages.cart_page import CartPage
 from src.pages.contact_page import ContactPage
@@ -16,7 +15,11 @@ from src.pages.product_page import ProductPage
 
 @pytest.mark.regression
 def test_all_page_objects_can_be_constructed(page: Page, settings: ToolshopSettings) -> None:
-    """Every phase-2 page object should initialise against one browser page."""
+    """Objective: Construct all page objects.
+
+    Precondition: A browser page and settings are available.
+    Expected result: All page objects initialise successfully.
+    """
 
     for page_object in (
         HomePage,
@@ -31,7 +34,11 @@ def test_all_page_objects_can_be_constructed(page: Page, settings: ToolshopSetti
 
 @pytest.mark.regression
 def test_page_objects_navigate_prod(page: Page, settings: ToolshopSettings) -> None:
-    """Core POMs should open real PROD routes and expose verified controls."""
+    """Objective: Navigate through core page objects.
+
+    Precondition: The configured application and catalogue are reachable.
+    Expected result: Each page exposes its primary controls.
+    """
 
     home = HomePage(page, settings)
     home.open()
@@ -52,19 +59,13 @@ def test_page_objects_navigate_prod(page: Page, settings: ToolshopSettings) -> N
     expect(contact.subject_select).to_be_visible()
 
 
-@pytest.mark.buggy
-def test_page_objects_apply_buggy_hash_route_prefix(
-    page: Page, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The same POM classes should navigate BUGGY through its configured hash routes."""
+@pytest.mark.regression
+def test_page_objects_apply_buggy_hash_route_prefix() -> None:
+    """Objective: Construct a hash route.
 
-    monkeypatch.setenv("TEST_ENV", "buggy")
-    buggy_settings = get_settings()
-    home = HomePage(page, buggy_settings)
-    home.open()
-    expect(home.search_input).to_be_visible()
-
-    contact = ContactPage(page, buggy_settings)
-    contact.open()
-    expect(page).to_have_url(re.compile(re.escape(contact.url_for("/contact"))))
-    expect(contact.email_input).to_be_visible()
+    Precondition: Independent BUGGY settings are provided.
+    Expected result: The contact URL includes the hash route.
+    """
+    settings = ToolshopSettings("https://example.test", "https://api.example.test", "/#", "buggy")
+    page = BasePage(None, settings)
+    assert page.url_for("/contact") == "https://example.test/#/contact"

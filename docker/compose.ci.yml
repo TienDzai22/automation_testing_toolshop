@@ -1,0 +1,39 @@
+# Merge with the official development and override Compose files.
+# Nginx needs the same application files mounted by the Laravel service.
+services:
+  laravel-api:
+    volumes:
+      - runtime-cache:/var/www/storage/framework/cache/data
+      - runtime-logs:/var/www/storage/logs
+  runtime-init:
+    image: php:8.3-fpm-alpine
+    user: root
+    depends_on:
+      composer:
+        condition: service_completed_successfully
+    volumes:
+      - runtime-cache:/runtime/cache
+      - runtime-logs:/runtime/logs
+    command: >-
+      sh -ec 'chown -R 1000:82 /runtime/cache /runtime/logs &&
+      chmod -R u+rwX /runtime/cache /runtime/logs'
+  angular-ui:
+    # Keep dependencies in a Linux named volume.  `npm install --force` in
+    # the upstream development command can corrupt a Windows bind mount.
+    volumes:
+      - angular-node-modules:/app/node_modules
+    command: >-
+      bash -c "npm ci --legacy-peer-deps && node set-version.js &&
+      ./node_modules/.bin/ng serve --host 0.0.0.0 --port 4200"
+  web:
+    volumes:
+      - ./sprint5/API:/var/www:cached
+  # MariaDB is reached by service name inside the Compose network.  Do not
+  # claim the developer machine's 3306, which may already belong to MySQL.
+  mariadb:
+    ports: !reset []
+
+volumes:
+  angular-node-modules:
+  runtime-cache:
+  runtime-logs:

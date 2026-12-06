@@ -16,11 +16,12 @@ def _is_products_list_request(request: Request, settings: ToolshopSettings) -> b
 
     request_url = urlsplit(request.url)
     api_url = urlsplit(settings.api_url)
+    expected_method = "QUERY" if settings.environment == "prod" else "GET"
     return (
         request_url.scheme == api_url.scheme
         and request_url.netloc == api_url.netloc
         and request_url.path.rstrip("/") == f"{api_url.path.rstrip('/')}/products"
-        and request.method in {"GET", "QUERY"}
+        and request.method == expected_method
     )
 
 
@@ -28,7 +29,11 @@ def _is_products_list_request(request: Request, settings: ToolshopSettings) -> b
 def test_blocking_product_images_keeps_catalogue_content_available(
     page: Page, settings: ToolshopSettings
 ) -> None:
-    """TC_MOCK_01: aborted image requests must not stop names and prices rendering."""
+    """Objective: Block catalogue images.
+
+    Precondition: Products are available.
+    Expected result: Product names and prices remain visible.
+    """
 
     blocked_image_urls: list[str] = []
 
@@ -49,6 +54,8 @@ def test_blocking_product_images_keeps_catalogue_content_available(
         assert home.get_first_product_name().strip(), "No product name was rendered."
         assert home.get_product_prices(), "No product price was rendered."
         assert blocked_image_urls, "The catalogue did not issue an image request to abort."
+        home.search_input.fill("hammer")
+        expect(home.search_input).to_have_value("hammer")
     finally:
         page.unroute("**/*", abort_image)
 
@@ -57,12 +64,21 @@ def test_blocking_product_images_keeps_catalogue_content_available(
 def test_mocking_empty_products_response_renders_an_empty_catalogue(
     page: Page, settings: ToolshopSettings
 ) -> None:
-    """TC_MOCK_02: a live products contract can be fulfilled with an empty page."""
+    """Objective: Mock an empty product list.
+
+    Precondition: The live products endpoint is available for its response envelope.
+    Expected result: The catalogue is empty and search remains visible.
+    """
 
     intercepted_urls: list[str] = []
+    page_errors: list[str] = []
+    mock_enabled = False
+
+    def record_page_error(error: Exception) -> None:
+        page_errors.append(str(error))
 
     def fulfill_empty_products(route: Route) -> None:
-        if not _is_products_list_request(route.request, settings):
+        if not mock_enabled or not _is_products_list_request(route.request, settings):
             route.continue_()
             return
 
@@ -87,18 +103,28 @@ def test_mocking_empty_products_response_renders_an_empty_catalogue(
         intercepted_urls.append(route.request.url)
         route.fulfill(response=upstream_response, json=empty_payload)
 
+    page.on("pageerror", record_page_error)
     page.route("**/*", fulfill_empty_products)
     try:
         home = HomePage(page, settings)
+        home.open()
+        # Prove the catalogue actually changes from populated to empty.
+        expect(home.product_links.first).to_be_visible()
+        mock_enabled = True
         with page.expect_response(
             lambda response: _is_products_list_request(response.request, settings)
         ) as response_info:
-            home.open()
+            home.select_sort("Price (Low - High)")
 
-        assert response_info.value.status == 200
+        response = response_info.value
+        assert response.status == 200
+        assert "application/json" in response.headers.get("content-type", "").lower()
+        assert response.json().get("data") == []
         assert intercepted_urls, "The products API request was not intercepted."
         expect(home.product_links).to_have_count(0)
         expect(home.product_headings).to_have_count(0)
         expect(home.search_input).to_be_visible()
+        assert not page_errors, f"The page raised JavaScript errors: {page_errors}"
     finally:
         page.unroute("**/*", fulfill_empty_products)
+        page.remove_listener("pageerror", record_page_error)

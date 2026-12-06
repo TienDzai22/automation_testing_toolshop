@@ -1,8 +1,10 @@
-"""pytest-bdd step definitions for the anonymous shopping journey."""
+"""pytest-bdd step definitions for the isolated authenticated shopping journey."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
+import re
 
 import pytest
 from playwright.sync_api import Page, Response, expect
@@ -27,6 +29,7 @@ class ShoppingState:
     product: ProductPage | None = None
     cart: CartPage | None = None
     selected_product_name: str = ""
+    selected_product_price: Decimal | None = None
 
 
 @pytest.fixture
@@ -45,22 +48,24 @@ def _search_response_matches(response: Response, settings: ToolshopSettings, que
     )
 
 
-def _first_response_product_name(payload: object) -> str:
-    """Read the first product name from Toolshop's documented list envelope."""
+def _response_product_names(payload: object) -> list[str]:
+    """Read the product names from Toolshop's documented list envelope."""
 
     assert isinstance(payload, dict), payload
     products = payload.get("data")
     assert isinstance(products, list) and products, payload
-    first_product = products[0]
-    assert isinstance(first_product, dict), first_product
-    name = first_product.get("name")
-    assert isinstance(name, str) and name, first_product
-    return name
+    names: list[str] = []
+    for product in products:
+        assert isinstance(product, dict), product
+        name = product.get("name")
+        assert isinstance(name, str) and name, product
+        names.append(name)
+    return names
 
 
 @given("the customer views the product catalogue")
 def customer_views_catalogue(
-    page: Page,
+    cart_test_page: Page,
     settings: ToolshopSettings,
     shopping_state: ShoppingState,
     cleanup_cart,
@@ -68,14 +73,18 @@ def customer_views_catalogue(
     """Open the catalogue and initialise cart cleanup for this scenario."""
 
     del cleanup_cart
-    shopping_state.home = HomePage(page, settings)
-    shopping_state.home.open()
+    shopping_state.home = HomePage(cart_test_page, settings)
+    with cart_test_page.expect_response(
+        lambda response: response.url.startswith(f"{settings.api_url}/products")
+    ) as response_info:
+        shopping_state.home.open()
+    assert response_info.value.status == 200
     expect(shopping_state.home.product_headings.first).to_be_visible()
 
 
 @when(parsers.parse('they search for "{query}"'))
 def customer_searches_for_product(
-    page: Page,
+    cart_test_page: Page,
     settings: ToolshopSettings,
     query: str,
     shopping_state: ShoppingState,
@@ -83,40 +92,58 @@ def customer_searches_for_product(
     """Search through the catalogue POM and prove matching cards are rendered."""
 
     assert shopping_state.home is not None, "The catalogue was not opened."
-    with page.expect_response(
+    with cart_test_page.expect_response(
         lambda response: _search_response_matches(response, settings, query)
     ) as response_info:
         shopping_state.home.search(query)
     response = response_info.value
     assert response.status == 200
-    first_name = _first_response_product_name(response.json())
-    expect(shopping_state.home.product_headings.first).to_have_text(first_name)
+    response_names = _response_product_names(response.json())
+    expect(shopping_state.home.product_headings).to_have_count(len(response_names))
+    expect(shopping_state.home.product_headings).to_have_text(response_names)
     names = shopping_state.home.get_product_names()
-    assert names and all(query.casefold() in name.casefold() for name in names), names
+    assert names == response_names
+    assert all(query.casefold() in name.casefold() for name in names), names
 
 
 @when("they open a matching product")
 def customer_opens_matching_product(
-    page: Page, settings: ToolshopSettings, shopping_state: ShoppingState
+    cart_test_page: Page, settings: ToolshopSettings, shopping_state: ShoppingState
 ) -> None:
-    """Open the first current search result without relying on a product id."""
+    """Open an in-stock current search result without relying on a product id."""
 
     assert shopping_state.home is not None, "No search results are available."
-    shopping_state.selected_product_name = shopping_state.home.get_first_product_name().strip()
-    shopping_state.home.open_product()
-    shopping_state.product = ProductPage(page, settings)
-    expect(shopping_state.product.product_name).to_have_text(shopping_state.selected_product_name)
+    result_names = shopping_state.home.get_product_names()
+    assert result_names, "The search returned no matching products."
+
+    for card_name in result_names:
+        shopping_state.home.open_product_named(card_name)
+        product = ProductPage(cart_test_page, settings)
+        expect(product.product_name).to_have_text(card_name)
+        if not product.can_add_to_cart():
+            product.return_to_catalogue()
+            continue
+
+        shopping_state.selected_product_name = card_name.strip()
+        shopping_state.product = product
+        price = product.get_price()
+        match = re.search(r"\d+(?:\.\d{1,2})?", price)
+        assert match, "The selected product has no readable price."
+        shopping_state.selected_product_price = Decimal(match.group())
+        return
+
+    pytest.fail("No product matching the search query is currently available to add to cart.")
 
 
 @when("they add the selected product to the cart")
 def customer_adds_product_to_cart(
-    page: Page, settings: ToolshopSettings, shopping_state: ShoppingState
+    cart_test_page: Page, settings: ToolshopSettings, shopping_state: ShoppingState
 ) -> None:
     """Add the selected detail item using the product and cart page objects."""
 
     assert shopping_state.product is not None, "No product detail is open."
     shopping_state.product.add_to_cart()
-    shopping_state.cart = CartPage(page, settings)
+    shopping_state.cart = CartPage(cart_test_page, settings)
     expect(shopping_state.cart.cart_link).to_be_visible()
 
 
@@ -127,6 +154,16 @@ def cart_shows_selected_product(shopping_state: ShoppingState) -> None:
     assert shopping_state.cart is not None, "The cart was not created."
     shopping_state.cart.open()
     expect(shopping_state.cart.product_titles.first).to_be_visible()
-    expect(shopping_state.cart.product_titles.first).to_contain_text(
+    expect(shopping_state.cart.product_titles.first).to_have_text(
         shopping_state.selected_product_name
+    )
+    expect(shopping_state.cart.quantity_inputs.first).to_have_value("1")
+    assert shopping_state.selected_product_price is not None
+    expect(shopping_state.cart.total_text.first).to_contain_text(
+        f"{shopping_state.selected_product_price:.2f}"
+    )
+    total = shopping_state.cart.get_total().replace(",", "")
+    match = re.search(r"\d+(?:\.\d{1,2})?", total)
+    assert match and Decimal(match.group()) == shopping_state.selected_product_price, (
+        "Cart total does not match the selected product's unit price."
     )

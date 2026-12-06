@@ -12,7 +12,7 @@ class ProductPage(BasePage):
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
-        self.product_name = self.page.get_by_role("heading", level=1)
+        self.product_name = self.by_test_id("product-name")
         self.price_text = self.page.get_by_text(re.compile(r"\$\d+(?:\.\d{2})?"))
         self.description_paragraphs = self.page.locator("p")
         self.quantity_input = self.page.get_by_role("spinbutton").first
@@ -42,6 +42,16 @@ class ProductPage(BasePage):
         if quantity < 1:
             raise ValueError("Product quantity must be at least one.")
         self.quantity_input.fill(str(quantity))
+
+    def can_add_to_cart(self) -> bool:
+        """Return whether the currently displayed product is purchasable."""
+
+        return self.add_to_cart_button.is_enabled()
+
+    def return_to_catalogue(self) -> None:
+        """Navigate back to the prior catalogue result set."""
+
+        self.page.go_back(wait_until="domcontentloaded")
 
     def add_to_cart(self) -> None:
         """Add the currently selected quantity of this product to the cart."""
