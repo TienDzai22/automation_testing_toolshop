@@ -55,7 +55,6 @@ def test_contact_zero_byte_file_can_be_attached_to_completed_form(
     expect(contact.subject_select.locator('option:checked')).to_have_text('Customer service')
     expect(contact.subject_select).to_have_value('customer-service')
     contact.submit()
-    contact.subject_select.scroll_into_view_if_needed()
     expect(contact.result_message.first).to_be_visible()
     expect(contact.result_message.first).to_contain_text(
         re.compile(r"success|thank|received|sent", re.IGNORECASE)
