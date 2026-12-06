@@ -15,7 +15,11 @@ from tests.conftest import RegisteredUser
 def test_authenticated_context_opens_account_for_registered_user(
     authenticated_page: Page, settings: ToolshopSettings
 ) -> None:
-    """Objective: restore one authenticated context. Expected: account is accessible."""
+    """Objective: Restore an authenticated context.
+
+    Precondition: A private user has logged in.
+    Expected result: The account page is accessible.
+    """
 
     account = AccountPage(authenticated_page, settings)
     account.open()
@@ -26,13 +30,17 @@ def test_authenticated_context_opens_account_for_registered_user(
 
 @pytest.mark.regression
 def test_login_wrong_password_for_registered_user_shows_error(
-    page: Page, settings: ToolshopSettings, registered_user: RegisteredUser
+    page: Page, settings: ToolshopSettings, negative_login_user: RegisteredUser
 ) -> None:
-    """Objective: reject invalid credential. Precondition: private user exists. Expected: an error is rendered, not login."""
+    """Objective: Reject an incorrect password.
+
+    Precondition: A private user exists.
+    Expected result: An error appears and the login page remains open.
+    """
 
     login = LoginPage(page, settings)
     login.open()
-    login.login(registered_user.email, f"{registered_user.password}wrong")
+    login.login(negative_login_user.email, f"{negative_login_user.password}wrong")
 
     expect(login.error_message.first).to_be_visible()
     expect(page).to_have_url(re.compile(r"/auth/login"))
@@ -40,11 +48,11 @@ def test_login_wrong_password_for_registered_user_shows_error(
 
 @pytest.mark.regression
 @pytest.mark.parametrize(
-    ("email", "password", "invalid_fields"),
+    ("email", "password", "validation_message"),
     [
-        ("", "ValidPassword!1", ("email",)),
-        ("not-an-email", "ValidPassword!1", ("email",)),
-        ("qa@example.test", "", ("password",)),
+        ("", "ValidPassword!1", r"email.*required"),
+        ("not-an-email", "ValidPassword!1", r"email.*(format|invalid)"),
+        ("qa@example.test", "", r"password.*required"),
     ],
     ids=["missing-email", "malformed-email", "missing-password"],
 )
@@ -53,14 +61,17 @@ def test_login_invalid_input_shows_client_validation(
     settings: ToolshopSettings,
     email: str,
     password: str,
-    invalid_fields: tuple[str, ...],
+    validation_message: str,
 ) -> None:
-    """Invalid local credentials must be rejected without touching a shared account."""
+    """Objective: Validate invalid login fields.
+
+    Precondition: The login form is available.
+    Expected result: The form reports the field-specific validation error and stays on login.
+    """
 
     login = LoginPage(page, settings)
     login.open()
     login.login(email, password)
 
-    fields = {"email": login.email_input, "password": login.password_input}
-    for field_name in invalid_fields:
-        expect(fields[field_name]).to_have_attribute("aria-invalid", "true")
+    expect(login.error_message.first).to_contain_text(re.compile(validation_message, re.IGNORECASE))
+    expect(page).to_have_url(re.compile(r"/auth/login"))

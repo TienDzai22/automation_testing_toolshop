@@ -46,10 +46,18 @@ def test_search_returns_only_products_matching_json_case(
     query: str,
     expected_name_fragment: str,
 ) -> None:
-    """Each JSON case must yield real product names matching its expected fragment."""
+    """Objective: Search using each JSON test case.
+
+    Precondition: The catalogue contains matching products.
+    Expected result: API and displayed names match the query.
+    """
 
     home = HomePage(page, settings)
-    home.open()
+    with page.expect_response(
+        lambda response: response.url.startswith(f"{settings.api_url}/products")
+    ) as initial_response_info:
+        home.open()
+    assert initial_response_info.value.status == 200
     expect(home.product_headings.first).to_be_visible(timeout=15_000)
     with page.expect_response(
         lambda response: response.url.startswith(f"{settings.api_url}/products")
@@ -63,6 +71,11 @@ def test_search_returns_only_products_matching_json_case(
 
     names = _response_product_names(response_info.value.json())
     assert names, f"Search for {query!r} returned no product names."
+    expect(home.product_headings).to_have_count(len(names))
+    expect(home.product_headings).to_have_text(names)
+    displayed = home.get_product_names()
+    assert displayed == names
+    assert all(expected_name_fragment.casefold() in name.casefold() for name in displayed), displayed
     assert all(expected_name_fragment.casefold() in name.casefold() for name in names), (
         f"Search API returned non-matching products for {query!r}: {names}."
     )
@@ -70,7 +83,11 @@ def test_search_returns_only_products_matching_json_case(
 
 @pytest.mark.regression
 def test_search_unknown_keyword_returns_no_product_cards(page: Page, settings: ToolshopSettings) -> None:
-    """Objective: search a missing term. Precondition: home is open. Expected: no product card is rendered."""
+    """Objective: Search for a nonexistent product.
+
+    Precondition: The catalogue is reachable.
+    Expected result: No product cards are displayed.
+    """
 
     home = HomePage(page, settings)
     home.open()

@@ -4,11 +4,9 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
-from dotenv import load_dotenv
-
-
-load_dotenv()
+from dotenv import dotenv_values
 
 
 @dataclass(frozen=True)
@@ -21,37 +19,30 @@ class ToolshopSettings:
     environment: str
 
 
-def _normalise_url(value: str) -> str:
-    return value.rstrip("/")
+def _normalise_url(name: str, value: str | None) -> str:
+    if not value or not value.strip():
+        raise ValueError(f"{name} is required; set it in the environment or .env.")
+    value = value.strip().rstrip("/")
+    parsed = urlsplit(value)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.query or parsed.fragment or parsed.username or parsed.password:
+        raise ValueError(f"{name} must be an absolute HTTP(S) URL without credentials, query or fragment.")
+    return value
 
 
 def get_settings() -> ToolshopSettings:
-    """Read Toolshop endpoints from environment variables.
-
-    Defaults point to PROD so a fresh clone can run the initial smoke test.
-    Every value can be overridden by CI or a local PowerShell session.
-    """
-
-    environment = os.getenv("TEST_ENV", "prod").strip().lower()
+    """Read .env without mutating the process environment; OS values take priority."""
+    values = {**dotenv_values(), **os.environ}
+    environment = (values.get("TEST_ENV") or "").strip().lower()
     if environment not in {"prod", "buggy"}:
         raise ValueError("TEST_ENV must be either 'prod' or 'buggy'.")
 
-    is_buggy = environment == "buggy"
-    default_base_url = (
-        "https://with-bugs.practicesoftwaretesting.com"
-        if is_buggy
-        else "https://practicesoftwaretesting.com"
-    )
-    default_api_url = (
-        "https://api-with-bugs.practicesoftwaretesting.com"
-        if is_buggy
-        else "https://api.practicesoftwaretesting.com"
-    )
-    default_route_prefix = "/#" if is_buggy else ""
+    prefix = (values.get("ROUTE_PREFIX") or "").strip().strip("/")
+    if prefix not in {"", "#"}:
+        raise ValueError("ROUTE_PREFIX must be empty or '/#'.")
 
     return ToolshopSettings(
-        base_url=_normalise_url(os.getenv("BASE_URL", default_base_url)),
-        api_url=_normalise_url(os.getenv("API_URL", default_api_url)),
-        route_prefix=os.getenv("ROUTE_PREFIX", default_route_prefix).rstrip("/"),
+        base_url=_normalise_url("BASE_URL", values.get("BASE_URL")),
+        api_url=_normalise_url("API_URL", values.get("API_URL")),
+        route_prefix=f"/{prefix}" if prefix else "",
         environment=environment,
     )

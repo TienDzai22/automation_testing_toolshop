@@ -2,13 +2,20 @@
 
 import pytest
 from playwright.sync_api import APIRequestContext
+from src.config.settings import ToolshopSettings
+from tests.api.contracts import assert_resource_id
 
 
 @pytest.mark.api
+@pytest.mark.regression
 def test_brands_endpoint_is_available_and_returns_brand_objects(
-    api_context: APIRequestContext,
+    api_context: APIRequestContext, settings: ToolshopSettings,
 ) -> None:
-    """TC_API_01: the documented public brands endpoint returns typed JSON data."""
+    """Objective: Retrieve brands.
+
+    Precondition: The API has at least one brand.
+    Expected result: A nonempty list contains brands with valid IDs and names.
+    """
 
     response = api_context.get("/brands")
 
@@ -18,5 +25,5 @@ def test_brands_endpoint_is_available_and_returns_brand_objects(
     assert payload, "The public brands endpoint returned no brands."
     first_brand = payload[0]
     assert isinstance(first_brand, dict)
-    assert isinstance(first_brand.get("id"), str) and first_brand["id"], first_brand
-    assert isinstance(first_brand.get("name"), str) and first_brand["name"], first_brand
+    assert_resource_id(first_brand.get("id"), "brand", settings)
+    assert isinstance(first_brand.get("name"), str) and first_brand["name"].strip(), first_brand

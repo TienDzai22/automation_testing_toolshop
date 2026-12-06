@@ -75,6 +75,14 @@ class HomePage(BasePage):
 
         self.product_links.nth(index).click()
 
+    def open_product_named(self, product_name: str) -> None:
+        """Open the current product card with an exact visible name."""
+
+        product_card = self.product_links.filter(
+            has=self.page.get_by_role("heading", name=product_name, exact=True)
+        ).first
+        product_card.click()
+
     def get_product_names(self) -> list[str]:
         """Return the currently rendered product-card names."""
 

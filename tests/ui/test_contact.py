@@ -12,7 +12,11 @@ from src.pages.contact_page import ContactPage
 
 @pytest.mark.regression
 def test_contact_empty_required_fields_show_validation(page: Page, settings: ToolshopSettings) -> None:
-    """Objective: validate Contact. Precondition: form is empty. Expected: required subject and message are invalid."""
+    """Objective: Validate required contact fields.
+
+    Precondition: The contact form is empty.
+    Expected result: Subject and message are invalid.
+    """
 
     contact = ContactPage(page, settings)
     contact.open()
@@ -26,7 +30,11 @@ def test_contact_empty_required_fields_show_validation(page: Page, settings: Too
 def test_contact_zero_byte_file_can_be_attached_to_completed_form(
     page: Page, settings: ToolshopSettings
 ) -> None:
-    """Objective: attach zero-byte file. Precondition: required contact fields are valid. Expected: attachment input holds it."""
+    """Objective: Submit a contact form with a zero-byte attachment.
+
+    Precondition: Required fields are valid.
+    Expected result: The file is attached and the form reports success.
+    """
 
     contact = ContactPage(page, settings)
     contact.open()
@@ -43,7 +51,11 @@ def test_contact_zero_byte_file_can_be_attached_to_completed_form(
     contact.upload_empty_file()
 
     expect(contact.attachment_input).to_have_value(re.compile(r"empty-attachment\.txt$"))
+    assert contact.attachment_input.evaluate("input => input.files[0].size") == 0
+    expect(contact.subject_select.locator('option:checked')).to_have_text('Customer service')
+    expect(contact.subject_select).to_have_value('customer-service')
     contact.submit()
+    contact.subject_select.scroll_into_view_if_needed()
     expect(contact.result_message.first).to_be_visible()
     expect(contact.result_message.first).to_contain_text(
         re.compile(r"success|thank|received|sent", re.IGNORECASE)
@@ -52,15 +64,25 @@ def test_contact_zero_byte_file_can_be_attached_to_completed_form(
 
 @pytest.mark.regression
 def test_footer_github_link_opens_project_in_new_tab(page: Page, settings: ToolshopSettings) -> None:
-    """Objective: open GitHub footer. Precondition: home is open. Expected: a new tab reaches the Toolshop repository."""
+    """Objective: Open the footer GitHub link.
+
+    Precondition: A page with the footer is open.
+    Expected result: A new tab navigates to the project URL.
+    """
 
     contact = ContactPage(page, settings)
     contact.open()
+    expect(contact.github_footer_link).to_be_visible()
+    expect(contact.github_footer_link).to_have_attribute(
+        "href", re.compile(r"^https://github\.com/testsmith-io/practice-software-testing/?$")
+    )
+    expect(contact.github_footer_link).to_have_attribute("target", "_blank")
     with page.context.expect_page() as new_page_info:
         contact.github_footer_link.click()
     github_page = new_page_info.value
-    github_page.wait_for_load_state("domcontentloaded")
-
-    expect(github_page).to_have_url(
-        re.compile(r"github\.com/testsmith-io/practice-software-testing/?$")
-    )
+    try:
+        expect(github_page).to_have_url(
+            re.compile(r"github\.com/testsmith-io/practice-software-testing/?$")
+        )
+    finally:
+        github_page.close()

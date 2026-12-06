@@ -10,7 +10,11 @@ from src.config.settings import ToolshopSettings
 
 @pytest.mark.smoke
 def test_toolshop_home_page_is_available(page: Page, settings: ToolshopSettings) -> None:
-    """The configured Toolshop home page should load with a non-empty title."""
+    """Objective: Open the configured Toolshop home page.
+
+    Precondition: The deployment is reachable.
+    Expected result: The response succeeds and the title is nonempty.
+    """
 
     response = page.goto(
         f"{settings.base_url}{settings.route_prefix}",
