@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      full_buggy:
+        description: Run the full public BUGGY suite (serial, no retries)
+        type: boolean
+        default: false
 
 # The workflow needs no write token and does not receive deployment secrets.
 permissions:
@@ -193,10 +198,8 @@ jobs:
           test "$collected" = 45
 
       - name: Run documented BUGGY regression
-        # The public BUGGY deployment rate-limits account creation.  Execute
-        # only the ten assertions that document the seven known behaviours,
-        # serially and without reruns, so unrelated throttling cannot be
-        # reported as a product regression.
+        if: ${{ github.event_name != 'workflow_dispatch' || !inputs.full_buggy }}
+        # Limit routine public runs to the ten documented invocations.
         run: >-
           python -m pytest --browser chromium --reruns 0
           tests/ui/test_cart.py::test_cart_line_total_matches_price_times_quantity[chromium-1]
@@ -209,6 +212,13 @@ jobs:
           tests/ui/test_auth.py::test_login_invalid_input_shows_client_validation[chromium-missing-email]
           tests/ui/test_auth.py::test_login_invalid_input_shows_client_validation[chromium-malformed-email]
           tests/ui/test_auth.py::test_login_invalid_input_shows_client_validation[chromium-missing-password]
+          --html="$REPORT_FILE" --self-contained-html
+          --tracing retain-on-failure --screenshot only-on-failure
+
+      - name: Run full BUGGY regression
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_buggy }}
+        run: >-
+          python -m pytest --browser chromium --reruns 0
           --html="$REPORT_FILE" --self-contained-html
           --tracing retain-on-failure --screenshot only-on-failure
 
