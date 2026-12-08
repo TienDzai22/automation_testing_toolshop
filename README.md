@@ -20,7 +20,7 @@ data/              Search test data
 docker/            CI Compose overlay
 .github/workflows/ GitHub Actions workflow
 docs/              Bug report and reviewed screenshots
-tools/             Aggregate report generator and its tests
+tools/             Artifact publication boundary, report helpers and their tests
 ```
 
 Page objects centralize navigation and locators through `BasePage`; Playwright's test-id attribute is configured as `data-test`. Settings load `.env` with process environment taking precedence. Session fixtures run once per xdist worker: authenticated storage state is worker-private and BUGGY session storage is restored separately. Each cart test uses a fresh account/context; PROD cleanup targets that test's cart, while BUGGY uses a disposable context. API tests use disposable `APIRequestContext` clients. JSON search cases and parameterization provide data-driven tests; route interception covers network mocking. The BDD Scenario Outline runs hammer and pliers examples. Parallel runs use xdist workers.
@@ -93,15 +93,23 @@ docker compose --project-directory "$TOOLSHOP_DIR" down
 
 On Windows PowerShell use `$env:NAME = 'value'` for each variable and separate the three `COMPOSE_FILE` paths with semicolons. `down` leaves named volumes intact; CI uses `down --volumes --remove-orphans` only for its dedicated Compose project.
 
-The workflow runs on pushes to main, pull requests and manual dispatch. Three `ubuntu-latest` PROD matrix jobs use `fail-fast: false`, a separately built Docker stack, two workers and one retry. Required checks are `PROD / chromium`, `PROD / firefox` and `PROD / webkit`; the independent BUGGY job runs ten known-bug invocations serially without retries and is non-blocking. [Main run 47868392879](https://github.com/TienDzai22/automation_testing_toolshop/actions/runs/47868392879) completed successfully with all three PROD jobs passing and BUGGY failing.
+The workflow runs on pushes to main, pull requests and manual dispatch. Three `ubuntu-latest` PROD matrix jobs use `fail-fast: false`, a separately built Docker stack, two workers and one retry. Required checks are `PROD / chromium`, `PROD / firefox` and `PROD / webkit`; the independent BUGGY job runs the same full 45-test suite serially without retries and is non-blocking. [Main run 47868392879](https://github.com/TienDzai22/automation_testing_toolshop/actions/runs/47868392879) is historical evidence for the previous configuration, not verification of this change.
 
-Manual dispatch offers `full_buggy`: selecting it runs all 45 invocations serially without retries on public BUGGY; leaving it off runs the usual subset. Both modes remain non-blocking. Use the full option sparingly because it creates accounts and sends a contact message. [Dispatch 47873254932](https://github.com/TienDzai22/automation_testing_toolshop/actions/runs/47873254932) selected the full suite and reported 16 passed, 23 failed and 6 errors; these outcomes do not establish additional distinct product bugs.
+Every run executes all 45 BUGGY invocations serially without retries. It remains non-blocking, and its pass/fail/error results are recorded rather than forced green. Use it with care because the public environment receives disposable accounts and a contact message. [Dispatch 47873254932](https://github.com/TienDzai22/automation_testing_toolshop/actions/runs/47873254932) reported 16 passed, 23 failed and 6 errors; those outcomes do not establish additional distinct product bugs.
 
-On failure, a browser-specific aggregate HTML summary is uploaded for three days. This is not the full pytest-html report: raw screenshots, traces and reports are not published because they may contain credentials or session data. Artifact compliance remains partial. GitHub warned that pinned Node.js 20 actions are forced to run on Node.js 24.
+The workflow prepares a three-day artifact for each browser. A fresh self-contained pytest-html report is rendered from the installed pytest-html template using reviewed test IDs, outcomes and durations; raw HTML, logs, attachments and environment data are excluded. The opt-in `failure_probe` dispatch runs a separate job using a fixed, network-free page. It succeeds only after the expected assertion fails and the report, screenshot and trace pass validation and upload. Source, snapshots and screencast recording are disabled for that probe, and local stack paths are removed from the published trace. The probe is not a product bug and does not establish the safety of regression evidence. Regression screenshots and traces are not published, so artifact compliance remains partial.
+
+The following image shows [PR #4 run 47980255552](https://github.com/TienDzai22/automation_testing_toolshop/actions/runs/47980255552) at commit `058d8c7`: Chromium and Firefox passed; WebKit first failed waiting for frontend/API readiness and passed after rerunning that job. The final workflow succeeded, while BUGGY remained non-blocking. Despite the filename, this is a **PR run**, not a main-branch run.
+
+![GitHub Actions PR run after the WebKit rerun](docs/screenshots/ci-main-success.png)
+
+This Trace Viewer image comes from the published controlled-failure-probe artifact in [manual run 47980269105](https://github.com/TienDzai22/automation_testing_toolshop/actions/runs/47980269105). It verifies the artifact mechanism, **not a Toolshop product bug**. Snapshots and screencast are disabled by design, so the preview is blank; the selected action shows the fixed probe HTML.
+
+![Trace Viewer for the controlled failure probe](docs/screenshots/trace-viewer-probe.png)
 
 ## Regression evidence
 
-The recorded local baseline was 45/45 PROD tests on each browser and 35 passed / 10 failed on public BUGGY. These ten failures map to seven distinct behaviours; subtotal and login parameterizations are grouped by behaviour. See [the bug report](docs/BUG_REPORT.md) for evidence and limitations. The CI BUGGY subset is not a full regression, and login timeouts on the GitHub runner are not counted as new bugs. To run the full BUGGY suite, configure all four BUGGY values and run `python -m pytest --browser chromium --reruns 0`.
+The recorded local baseline was 45/45 PROD tests on each browser and 35 passed / 10 failed on public BUGGY. These ten failures map to seven distinct behaviours; subtotal and login parameterizations are grouped by behaviour. See [the bug report](docs/BUG_REPORT.md) for evidence and limitations. Login timeouts on the GitHub runner are not counted as new bugs. To run the full BUGGY suite, configure all four BUGGY values and run `python -m pytest --browser chromium --reruns 0`.
 
 The [test case inventory](docs/TEST_CASES.md) lists all 45 collected Chromium invocations, including configuration, UI, API and BDD cases.
 
