@@ -152,8 +152,6 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.failure_probe }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      PROBE_OUTPUT_DIR: ${{ runner.temp }}/probe-raw/evidence
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -168,6 +166,8 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Verify intentional assertion failure
         shell: bash
+        env:
+          PROBE_OUTPUT_DIR: ${{ runner.temp }}/probe-raw/evidence
         run: |
           set +e
           python -m pytest tools/ci_failure_probe.py --browser chromium --reruns 0 --html="$RUNNER_TEMP/probe-raw/report.html" --self-contained-html
