@@ -2,9 +2,8 @@
 
 Raw pytest-html output and Playwright evidence are never uploaded directly.
 The HTML projection keeps each test id, outcome, and duration, while discarding
-logs, extras, environment metadata, and all embedded attachments.  Screenshot
-and trace publication is deliberately limited to the opt-in, unauthenticated
-failure probe; ordinary regression evidence stays local.
+logs, extras, environment metadata, and all embedded attachments. Regression
+failure evidence uses separately masked screenshots and an action-only trace.
 """
 
 from __future__ import annotations
@@ -12,6 +11,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import math
 import re
 import shutil
 import struct
@@ -23,6 +23,7 @@ from typing import Any, Iterable
 from urllib.parse import urlsplit
 import pytest_html
 from pytest_html.util import _read_template, _process_css
+from slugify import slugify
 
 
 OUTCOMES = {"Passed", "Failed", "Error", "Skipped", "XFailed", "XPassed", "Rerun"}
@@ -33,6 +34,17 @@ SENSITIVE_KEYS = {
 }
 SENSITIVE_HEADER_NAMES = {"authorization", "cookie", "set-cookie", "x-api-key", "proxy-authorization"}
 PNG_CHUNKS = {b"IHDR", b"PLTE", b"IDAT", b"IEND"}
+TRACE_BROWSERS = {"chromium", "firefox", "webkit"}
+TRACE_ACTIONS = {
+    "APIRequestContext": {"fetch", "dispose"},
+    "BrowserContext": {"addInitScript", "newPage", "storageState", "close"},
+    "Frame": {
+        "check", "click", "count", "evaluateExpression", "expect", "fill", "focus",
+        "getAttribute", "goto", "innerText", "inputValue", "isVisible", "locator",
+        "press", "selectOption", "setChecked", "setInputFiles", "textContent", "waitForSelector",
+    },
+    "Page": {"close", "screenshot", "title", "waitForEvent"},
+}
 
 
 @dataclass
@@ -55,13 +67,16 @@ class ContainerParser(HTMLParser):
         self.container = HtmlContainer(self.get_starttag_text(), attributes["data-jsonblob"])
 
 
+def _reviewed_test_ids() -> set[str]:
+    inventory = Path(__file__).resolve().parents[1] / "docs" / "TEST_CASES.md"
+    known = set(re.findall(r"`(tests/[^`]+)`", inventory.read_text(encoding="utf-8")))
+    return known | {node.replace("chromium", browser) for node in known for browser in TRACE_BROWSERS}
+
+
 def _safe_test_id(value: Any) -> str:
     if not isinstance(value, str) or len(value) > 500:
         raise ValueError("unexpected test id")
-    inventory = Path(__file__).resolve().parents[1] / "docs" / "TEST_CASES.md"
-    known = set(re.findall(r"`(tests/[^`]+)`", inventory.read_text(encoding="utf-8")))
-    known |= {node.replace("chromium", browser) for node in known for browser in ("firefox", "webkit")}
-    known.add("tools/ci_failure_probe.py::test_ci_failure_probe[chromium]")
+    known = _reviewed_test_ids() | {"tools/ci_failure_probe.py::test_ci_failure_probe[chromium]"}
     if value not in known and not any(value == node + "::" + phase for node in known for phase in ("setup", "teardown", "collect")):
         raise ValueError("test id is not in the reviewed test inventory")
     return value
@@ -271,11 +286,88 @@ def add_probe_evidence(evidence_root: Path, destination: Path) -> None:
     shutil.copy2(screenshots[0], destination / "failure-probe-screenshot.png")
 
 
+def _trace_time(value: Any) -> int | float:
+    if type(value) not in (int, float) or not math.isfinite(value):
+        raise ValueError("invalid Playwright trace time")
+    return value
+
+
+def _project_trace(events: Iterable[str]) -> list[dict[str, Any]]:
+    """Keep the Playwright action timeline without carrying arbitrary strings or payloads."""
+    projected: list[dict[str, Any]] = []
+    calls: dict[str, str] = {}
+    for line in events:
+        event = json.loads(line)
+        if event["type"] == "context-options":
+            browser = event.get("browserName")
+            projected.append({
+                "type": "context-options", "version": int(event["version"]),
+                "origin": "library", "browserName": browser if browser in TRACE_BROWSERS else "",
+                "sdkLanguage": "python", "options": {},
+                "wallTime": _trace_time(event["wallTime"]),
+                "monotonicTime": _trace_time(event["monotonicTime"]),
+            })
+        elif event["type"] == "before":
+            action_class = event.get("class")
+            method = event.get("method")
+            if method not in TRACE_ACTIONS.get(action_class, ()):
+                continue
+            call_id = f"call@{len(calls) + 1}"
+            calls[event["callId"]] = call_id
+            projected.append({
+                "type": "before", "callId": call_id, "startTime": _trace_time(event["startTime"]),
+                "class": action_class, "method": method, "params": {},
+            })
+        elif event["type"] == "after" and event.get("callId") in calls:
+            action = {"type": "after", "callId": calls[event["callId"]], "endTime": _trace_time(event["endTime"])}
+            if event.get("error"):
+                action["error"] = {"name": "Error", "message": "Action failed. Details removed."}
+            projected.append(action)
+    return projected if projected and projected[0]["type"] == "context-options" and calls else []
+
+
+def sanitise_regression_trace(source: Path, destination: Path) -> bool:
+    """Write a Trace Viewer archive with timings and reviewed action names only."""
+    with zipfile.ZipFile(source) as archive:
+        with archive.open("trace.trace") as stream:
+            events = _project_trace(line.decode("utf-8") for line in stream)
+    if not events:
+        return False
+    with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as clean:
+        clean.writestr("trace.trace", "".join(json.dumps(event) + "\n" for event in events))
+        clean.writestr("trace.network", "")
+    return True
+
+
+def add_regression_evidence(evidence_root: Path, destination: Path) -> None:
+    if not evidence_root.is_dir():
+        return
+    case_names = {slugify(node) for node in _reviewed_test_ids()}
+    for case in sorted(evidence_root.iterdir()):
+        base_name = re.sub(r"-retry[1-9][0-9]*$", "", case.name)
+        if case.is_symlink() or not case.is_dir() or base_name not in case_names:
+            continue
+        target = destination / "failures" / case.name
+        sources = sorted(source for source in case.iterdir() if source.is_file() and not source.is_symlink())
+        for source in sources:
+            try:
+                if source.name == "masked-failure.png":
+                    validate_probe_png(source)
+                    target.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(source, target / "screenshot.png")
+                elif re.fullmatch(r"trace(?:-[1-9][0-9]*)?\.zip", source.name):
+                    target.mkdir(parents=True, exist_ok=True)
+                    sanitise_regression_trace(source, target / source.name)
+            except (ValueError, KeyError, TypeError, zipfile.BadZipFile):
+                print(f"Skipped unsupported evidence for {case.name}/{source.name}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--probe-evidence-root", type=Path)
+    parser.add_argument("--regression-evidence-root", type=Path)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     if args.probe_evidence_root:
@@ -295,6 +387,8 @@ def main() -> None:
         )
     if args.probe_evidence_root:
         add_probe_evidence(args.probe_evidence_root, args.output)
+    if args.regression_evidence_root:
+        add_regression_evidence(args.regression_evidence_root, args.output)
 
 
 if __name__ == "__main__":

@@ -66,6 +66,8 @@ def test_page_objects_apply_buggy_hash_route_prefix() -> None:
     Precondition: Independent BUGGY settings are provided.
     Expected result: The contact URL includes the hash route.
     """
-    settings = ToolshopSettings("https://example.test", "https://api.example.test", "/#", "buggy")
+    settings = ToolshopSettings(
+        "https://example.test", "https://api.example.test", "/#", "buggy", "https://source.example.test/toolshop"
+    )
     page = BasePage(None, settings)
     assert page.url_for("/contact") == "https://example.test/#/contact"

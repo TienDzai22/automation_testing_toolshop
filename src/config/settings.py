@@ -17,6 +17,7 @@ class ToolshopSettings:
     api_url: str
     route_prefix: str
     environment: str
+    github_footer_url: str
 
 
 def _normalise_url(name: str, value: str | None) -> str:
@@ -45,4 +46,5 @@ def get_settings() -> ToolshopSettings:
         api_url=_normalise_url("API_URL", values.get("API_URL")),
         route_prefix=f"/{prefix}" if prefix else "",
         environment=environment,
+        github_footer_url=_normalise_url("GITHUB_FOOTER_URL", values.get("GITHUB_FOOTER_URL")),
     )

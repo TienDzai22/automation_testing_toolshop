@@ -15,6 +15,9 @@ on:
 permissions:
   contents: read
 
+env:
+  GITHUB_FOOTER_URL: https://github.com/testsmith-io/practice-software-testing
+
 jobs:
   prod-browser-matrix:
     name: PROD / ${{ matrix.browser }}
@@ -122,7 +125,8 @@ jobs:
           mkdir -p reports
           python -m pytest --browser ${{ matrix.browser }} -n 2 --reruns 1 \
             --html="$REPORT_FILE" --self-contained-html \
-            --tracing retain-on-failure --screenshot only-on-failure
+            --tracing retain-on-failure --screenshot only-on-failure \
+            --output="$RUNNER_TEMP/regression-evidence" --publish-failure-screenshots
 
       - name: Prepare publishable full pytest-html report
         if: always()
@@ -130,6 +134,7 @@ jobs:
         run: |
           python tools/prepare_publishable_artifacts.py \
             --report "$REPORT_FILE" \
+            --regression-evidence-root "$RUNNER_TEMP/regression-evidence" \
             --output "$RUNNER_TEMP/publishable/prod-${{ matrix.browser }}"
 
       - name: Upload browser results
@@ -225,15 +230,16 @@ jobs:
           mkdir -p reports
           python -m pytest --browser chromium --reruns 0 \
             --html="$REPORT_FILE" --self-contained-html \
-            --tracing retain-on-failure --screenshot only-on-failure
+            --tracing retain-on-failure --screenshot only-on-failure \
+            --output="$RUNNER_TEMP/regression-evidence" --publish-failure-screenshots
 
-      # The projection keeps result metadata only; raw BUGGY evidence is never uploaded.
       - name: Prepare publishable BUGGY pytest-html report
         if: always()
         shell: bash
         run: >-
           python tools/prepare_publishable_artifacts.py
           --report "$REPORT_FILE"
+          --regression-evidence-root "$RUNNER_TEMP/regression-evidence"
           --output "$RUNNER_TEMP/publishable/buggy-chromium"
 
       - name: Upload BUGGY results

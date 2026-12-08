@@ -1,5 +1,6 @@
 """Tests for the structural CI artifact publication boundary."""
 
+import base64
 import html
 import json
 import tempfile
@@ -8,7 +9,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from prepare_publishable_artifacts import main, sanitised_payload, validate_probe_trace
+from prepare_publishable_artifacts import add_regression_evidence, main, sanitised_payload, validate_probe_trace
 
 
 class PublishableArtifactTests(unittest.TestCase):
@@ -71,6 +72,54 @@ class PublishableArtifactTests(unittest.TestCase):
                 output.writestr("trace.network", "")
                 output.writestr("trace.stacks", '{"files": [], "stacks": []}')
             validate_probe_trace(archive)
+
+    def test_regression_publication_keeps_masked_png_and_actions_only(self):
+        marker = "CANARY_REGRESSION_CREDENTIAL"
+        case_name = "tests-ui-test-auth-py-test-login-invalid-input-shows-client-validation-chromium-missing-email-retry1"
+        screenshot = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jPioAAAAASUVORK5CYII="
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            evidence = Path(directory) / "raw"
+            case = evidence / case_name
+            case.mkdir(parents=True)
+            (case / "masked-failure.png").write_bytes(screenshot)
+            (case / "test-failed-1.png").write_text(marker)
+            unreviewed = evidence / "unreviewed-test"
+            unreviewed.mkdir()
+            (unreviewed / "masked-failure.png").write_bytes(screenshot)
+            with zipfile.ZipFile(case / "trace.zip", "w") as archive:
+                entries = [
+                    {"type": "context-options", "version": 8, "browserName": "chromium",
+                     "wallTime": 1, "monotonicTime": 2, "options": {"storageState": marker}},
+                    {"type": "before", "callId": marker, "startTime": 3, "class": "Frame",
+                     "method": "fill", "params": {"value": marker}},
+                    {"type": "after", "callId": marker, "endTime": 4, "error": {"message": marker}},
+                    {"type": "frame-snapshot", "snapshot": {"html": marker}},
+                ]
+                archive.writestr("trace.trace", "\n".join(map(json.dumps, entries)))
+                archive.writestr("trace.network", marker)
+                archive.writestr("trace.stacks", marker)
+                archive.writestr("resources/screenshot.png", marker)
+
+            published = Path(directory) / "published"
+            add_regression_evidence(evidence, published)
+
+            failures = published / "failures"
+            self.assertEqual([item.name for item in failures.iterdir()], [case_name])
+            output = failures / case_name
+            self.assertEqual({item.name for item in output.iterdir()}, {"trace.zip", "screenshot.png"})
+            self.assertEqual((output / "screenshot.png").read_bytes(), screenshot)
+            with zipfile.ZipFile(output / "trace.zip") as archive:
+                self.assertEqual(set(archive.namelist()), {"trace.trace", "trace.network"})
+                self.assertEqual(archive.read("trace.network"), b"")
+                trace = archive.read("trace.trace").decode()
+            self.assertNotIn(marker, trace)
+            context, before, after = map(json.loads, trace.splitlines())
+            self.assertEqual(context["browserName"], "chromium")
+            self.assertEqual((before["method"], before["params"]), ("fill", {}))
+            self.assertEqual(before["callId"], after["callId"])
+            self.assertEqual(after["error"]["message"], "Action failed. Details removed.")
 
     def test_trace_validation_rejects_sensitive_header(self):
         with tempfile.TemporaryDirectory() as directory:
