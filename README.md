@@ -99,7 +99,13 @@ Every run executes all 45 BUGGY invocations serially without retries. It remains
 
 The workflow prepares a three-day artifact for each browser. A fresh self-contained pytest-html report is rendered from the installed pytest-html template using reviewed test IDs, outcomes and durations; raw HTML, logs, attachments and environment data are excluded. The opt-in `failure_probe` dispatch runs a separate job using a fixed, network-free page. It succeeds only after the expected assertion fails and the report, screenshot and trace pass validation and upload. Source, snapshots and screencast recording are disabled for that probe, and local stack paths are removed from the published trace. The probe is not a product bug and does not establish the safety of regression evidence. Regression screenshots and traces are not published, so artifact compliance remains partial.
 
-No reviewed screenshot of the cited GitHub Actions run or Trace Viewer is present in this repository yet, so this README intentionally does not claim or fabricate either image. Add only real screenshots after manual content/metadata review.
+The following image shows [PR #4 run 47980255552](https://github.com/TienDzai22/automation_testing_toolshop/actions/runs/47980255552) at commit `058d8c7`: Chromium and Firefox passed; WebKit first failed waiting for frontend/API readiness and passed after rerunning that job. The final workflow succeeded, while BUGGY remained non-blocking. Despite the filename, this is a **PR run**, not a main-branch run.
+
+![GitHub Actions PR run after the WebKit rerun](docs/screenshots/ci-main-success.png)
+
+This Trace Viewer image comes from the published controlled-failure-probe artifact in [manual run 47980269105](https://github.com/TienDzai22/automation_testing_toolshop/actions/runs/47980269105). It verifies the artifact mechanism, **not a Toolshop product bug**. Snapshots and screencast are disabled by design, so the preview is blank; the selected action shows the fixed probe HTML.
+
+![Trace Viewer for the controlled failure probe](docs/screenshots/trace-viewer-probe.png)
 
 ## Regression evidence
 
