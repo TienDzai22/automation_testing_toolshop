@@ -17,6 +17,49 @@ from playwright.sync_api import APIRequestContext, Browser, Error as PlaywrightE
 from src.config.settings import ToolshopSettings, get_settings
 
 
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--publish-failure-screenshots", action="store_true",
+        help="Capture masked Toolshop failure screenshots for artifact publication.",
+    )
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item: pytest.Function):
+    report = yield
+    if report.failed and report.when in {"setup", "call"} and item.config.getoption("--publish-failure-screenshots"):
+        _capture_publishable_screenshot(item.funcargs)
+    return report
+
+
+def _capture_publishable_screenshot(fixtures: dict) -> None:
+    output = fixtures.get("output_path")
+    settings = fixtures.get("settings")
+    if not output or not settings:
+        return
+
+    origin = urlsplit(settings.base_url)
+    for page in fixtures.values():
+        if not isinstance(page, Page) or page.is_closed():
+            continue
+        current = urlsplit(page.url)
+        if (current.scheme, current.netloc) != (origin.scheme, origin.netloc):
+            continue
+        destination = Path(output) / "masked-failure.png"
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        private_fields = page.locator(
+            "input:not([type=range], [type=checkbox], [type=radio], [type=submit], [type=button]), "
+            "textarea, [contenteditable], "
+            "[data-test='nav-menu'], [data-test='user-menu'], "
+            "[data-test*='token'], [data-test*='password'], [data-test*='email']"
+        )
+        try:
+            page.screenshot(path=destination, full_page=True, mask=[private_fields], mask_color="#4b5563", timeout=5000)
+        except PlaywrightError:
+            continue
+        return
+
+
 def pytest_configure(config: pytest.Config) -> None:
     """Fail early with an actionable configuration error."""
     try:
@@ -178,13 +221,13 @@ def authenticated_storage_state(
 
 @pytest.fixture
 def authenticated_page(
-    browser: Browser,
+    new_context,
     authenticated_storage_state: AuthenticatedStorageState,
     settings: ToolshopSettings,
-) -> Iterator[Page]:
+) -> Page:
     """Give one test an isolated page authenticated from worker-private state."""
 
-    context = browser.new_context(storage_state=str(authenticated_storage_state.path))
+    context = new_context(storage_state=str(authenticated_storage_state.path))
     if settings.environment == "buggy" and authenticated_storage_state.session_storage:
         parsed = urlsplit(settings.base_url)
         origin = f"{parsed.scheme}://{parsed.netloc}"
@@ -197,11 +240,7 @@ def authenticated_page(
                 }}
             }})()"""
         )
-    page = context.new_page()
-    try:
-        yield page
-    finally:
-        context.close()
+    return context.new_page()
 
 
 @pytest.fixture(scope="function")

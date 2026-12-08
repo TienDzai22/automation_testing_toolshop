@@ -73,7 +73,11 @@ def _product_category_id(product: dict[str, object]) -> str | None:
 
 @pytest.mark.regression
 def test_brand_filter_displays_only_selected_brand(page: Page, settings: ToolshopSettings) -> None:
-    """A brand selected from a current catalogue item filters the displayed results."""
+    """Objective: Filter the catalogue by brand.
+
+    Precondition: The current catalogue includes a product with a selectable brand.
+    Expected result: The response and displayed products match the selected brand.
+    """
     home = HomePage(page, settings)
     with page.expect_response(
         lambda response: _filter_parameters(response.request, settings) is not None

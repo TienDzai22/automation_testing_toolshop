@@ -48,6 +48,8 @@ On Linux activate with `source .venv/bin/activate` and copy with `cp .env.exampl
 | `API_URL` | `https://api.practicesoftwaretesting.com` | `https://api-with-bugs.practicesoftwaretesting.com` | `http://localhost:8091` |
 | `ROUTE_PREFIX` | empty | `/#` | empty |
 
+Set `GITHUB_FOOTER_URL` to the Toolshop project's GitHub URL in all environments. Both example files and CI provide the value. If you already have a `.env`, copy this variable from the corresponding example file.
+
 ## Running tests
 
 ```sh
@@ -86,6 +88,7 @@ docker wait "$(docker compose --project-directory "$TOOLSHOP_DIR" ps -a -q runti
 # Confirm both waits returned 0 and MariaDB is ready before migrating.
 docker compose --project-directory "$TOOLSHOP_DIR" exec -T laravel-api php artisan migrate --seed --force
 export TEST_ENV=prod BASE_URL=http://localhost:4200 API_URL=http://localhost:8091 ROUTE_PREFIX=''
+export GITHUB_FOOTER_URL=https://github.com/testsmith-io/practice-software-testing
 # Wait until both the frontend and API_URL/brands respond before testing.
 python -m pytest --browser chromium -n 2 --reruns 1
 docker compose --project-directory "$TOOLSHOP_DIR" down
@@ -97,7 +100,9 @@ The workflow runs on pushes to main, pull requests and manual dispatch. Three `u
 
 Every run executes all 45 BUGGY invocations serially without retries. It remains non-blocking, and its pass/fail/error results are recorded rather than forced green. Use it with care because the public environment receives disposable accounts and a contact message. [Dispatch 47873254932](https://github.com/TienDzai22/automation_testing_toolshop/actions/runs/47873254932) reported 16 passed, 23 failed and 6 errors; those outcomes do not establish additional distinct product bugs.
 
-The workflow prepares a three-day artifact for each browser. A fresh self-contained pytest-html report is rendered from the installed pytest-html template using reviewed test IDs, outcomes and durations; raw HTML, logs, attachments and environment data are excluded. The opt-in `failure_probe` dispatch runs a separate job using a fixed, network-free page. It succeeds only after the expected assertion fails and the report, screenshot and trace pass validation and upload. Source, snapshots and screencast recording are disabled for that probe, and local stack paths are removed from the published trace. The probe is not a product bug and does not establish the safety of regression evidence. Regression screenshots and traces are not published, so artifact compliance remains partial.
+The workflow uploads a three-day artifact for each browser, including the non-blocking BUGGY run. It contains a self-contained pytest-html report rendered from reviewed test IDs, outcomes and durations. For failures with Playwright evidence, open `failures/<test-case>/` to find the action timeline (`trace.zip`) and, when a Toolshop page was available, a masked `screenshot.png`. Open the trace with `python -m playwright show-trace path/to/trace.zip`. Published traces retain reviewed actions and timings. DOM snapshots, network data, arguments, source files and stack paths stay in the runner's raw output. Use the separate screenshot to inspect the page. API-only failures can have a trace without a screenshot.
+
+The opt-in `failure_probe` remains available to check report, screenshot and trace upload independently with a fixed, network-free page.
 
 The following image shows [PR #4 run 47980255552](https://github.com/TienDzai22/automation_testing_toolshop/actions/runs/47980255552) at commit `058d8c7`: Chromium and Firefox passed; WebKit first failed waiting for frontend/API readiness and passed after rerunning that job. The final workflow succeeded, while BUGGY remained non-blocking. Despite the filename, this is a **PR run**, not a main-branch run.
 
@@ -109,7 +114,7 @@ This Trace Viewer image comes from the published controlled-failure-probe artifa
 
 ## Regression evidence
 
-The recorded local baseline was 45/45 PROD tests on each browser and 35 passed / 10 failed on public BUGGY. These ten failures map to seven distinct behaviours; subtotal and login parameterizations are grouped by behaviour. See [the bug report](docs/BUG_REPORT.md) for evidence and limitations. Login timeouts on the GitHub runner are not counted as new bugs. To run the full BUGGY suite, configure all four BUGGY values and run `python -m pytest --browser chromium --reruns 0`.
+The recorded local baseline was 45/45 PROD tests on each browser and 35 passed / 10 failed on public BUGGY. These ten failures map to seven distinct behaviours; subtotal and login parameterizations are grouped by behaviour. See [the bug report](docs/BUG_REPORT.md) for evidence and limitations. Login timeouts on the GitHub runner are not counted as new bugs. To run the full BUGGY suite, use the settings in `.env.buggy.example` and run `python -m pytest --browser chromium --reruns 0`.
 
 The [test case inventory](docs/TEST_CASES.md) lists all 45 collected Chromium invocations, including configuration, UI, API and BDD cases.
 

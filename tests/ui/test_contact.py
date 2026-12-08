@@ -71,17 +71,14 @@ def test_footer_github_link_opens_project_in_new_tab(page: Page, settings: Tools
 
     contact = ContactPage(page, settings)
     contact.open()
+    destination = re.compile(rf"^{re.escape(settings.github_footer_url)}/?$")
     expect(contact.github_footer_link).to_be_visible()
-    expect(contact.github_footer_link).to_have_attribute(
-        "href", re.compile(r"^https://github\.com/testsmith-io/practice-software-testing/?$")
-    )
+    expect(contact.github_footer_link).to_have_attribute("href", destination)
     expect(contact.github_footer_link).to_have_attribute("target", "_blank")
     with page.context.expect_page() as new_page_info:
         contact.github_footer_link.click()
     github_page = new_page_info.value
     try:
-        expect(github_page).to_have_url(
-            re.compile(r"github\.com/testsmith-io/practice-software-testing/?$")
-        )
+        expect(github_page).to_have_url(destination)
     finally:
         github_page.close()

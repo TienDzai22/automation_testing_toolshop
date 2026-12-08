@@ -2,9 +2,9 @@
 
 Ngày 05-12-2026 (Asia/Bangkok), local, không retry: PROD Chromium, Firefox, WebKit và Chromium hai worker đều 45/45 pass; BUGGY Chromium 35 pass, 10 fail. Hai invocation subtotal là một lỗi BUG-004; ba invocation login là một lỗi BUG-006. Tổng cộng bảy hành vi TRUE_BUG. Các báo cáo và trace gốc chỉ lưu cục bộ, không được xuất bản; kết quả local là bằng chứng lịch sử, không phải kết quả GitHub Actions.
 
-CI trên PR #1 chạy 10 invocation chọn lọc thay vì toàn bộ 45 test BUGGY; lượt [47685079936](https://github.com/TienDzai22/automation_testing_toolshop/actions/runs/47685079936) có 6 fail và 4 error do timeout khi mở login cho cart. Các timeout không được tính là TRUE_BUG mới; nguyên nhân chưa xác minh. Job BUGGY không blocking. Full BUGGY suite vẫn chạy được local với cấu hình BUGGY. Summary HTML trên Actions chỉ chứa số đếm, không phải full pytest-html report; screenshot và trace chưa được publish qua Actions, artifact compliance còn PARTIAL.
+CI hiện chạy đủ 45 ca trên BUGGY, không retry, với `continue-on-error: true`. Lượt chạy đầy đủ [47873254932](https://github.com/TienDzai22/automation_testing_toolshop/actions/runs/47873254932) ghi nhận 16 pass, 23 fail và 6 error. Job lưu báo cáo pytest-html và bằng chứng có thể công bố ở thư mục `failures/` trong artifact. Timeout hoặc lỗi thiết lập do môi trường chạy không xác lập lỗi sản phẩm mới.
 
-Ảnh bên dưới là evidence local được chọn để công bố sau review; mỗi ảnh chỉ thể hiện một trạng thái, không tự chứng minh toàn bộ chuỗi thao tác. Ảnh BUG-006 có ô password bị che nhưng chưa xác minh được nguồn, nên không công bố. Không có raw trace, storage state hay raw report trong PR này. Root cause ở mức source chưa được xác minh cho cả bảy lỗi.
+Ảnh bên dưới ghi lại trạng thái thực tế của ứng dụng sau bước tái hiện. Ngày 08-12-2026, chạy lại bốn ca của BUG-002 và BUG-006 trên Chromium không retry cho kết quả 4 pass trên PROD và 4 fail trên BUGGY. Ảnh mới của hai lỗi được lấy từ lượt chạy đó. Root cause ở mức source chưa được xác minh cho cả bảy lỗi.
 
 ## BUG-001 — Xóa sản phẩm không xóa dòng cart
 
@@ -20,9 +20,9 @@ CI trên PR #1 chạy 10 invocation chọn lọc thay vì toàn bộ 45 test BUG
 
 - Chức năng: Sorting; mức độ: Medium; môi trường: BUGGY, Chromium.
 - Điều kiện: catalogue có ít nhất hai mức giá. Bước: mở catalogue, chọn `Price (Low - High)`, xem giá sau khi cập nhật.
-- Kỳ vọng: giá tăng dần. Thực tế: giá giảm từ 125.23 đến 46.50; option value và request mang `price,desc`.
+- Kỳ vọng: giá tăng dần. Thực tế: chín giá trên trang kết quả giảm từ 125.23 xuống 38.51; option value và request mang `price,desc`.
 - Test: `tests/ui/test_filters.py::test_sort_price_low_to_high_orders_displayed_product_prices[chromium]`.
-- Local: PROD pass; BUGGY fail; tái hiện riêng fail. [Ảnh](screenshots/BUG-002.png) chỉ cho thấy lựa chọn sort, không hiển thị đầy đủ giá; trace gốc giữ cục bộ.
+- Local ngày 08-12-2026: PROD pass; BUGGY fail tại assertion thứ tự giá. [Ảnh bộ sắp xếp và chín mức giá](screenshots/BUG-002.png).
 - Ảnh hưởng: thứ tự giá trái lựa chọn. Root cause source: chưa xác minh.
 
 ## BUG-003 — Contact báo thiếu subject đã chọn
@@ -58,7 +58,7 @@ CI trên PR #1 chạy 10 invocation chọn lọc thay vì toàn bộ 45 test BUG
 - Điều kiện: form login. Bước: để trống email hoặc password, hoặc nhập email sai định dạng; nhấn Login.
 - Kỳ vọng: thông báo chỉ rõ trường thiếu hoặc email sai. Thực tế: cả ba trường hợp báo chung `Invalid email or password`, request trả 401.
 - Test: `tests/ui/test_auth.py::test_login_invalid_input_shows_client_validation[chromium-missing-email]`, `[chromium-malformed-email]`, `[chromium-missing-password]`.
-- Local: PROD ba pass; BUGGY ba fail; tái hiện riêng ba fail. Ba invocation là một lỗi. Ảnh không công bố vì nguồn giá trị password bị che chưa xác minh; trace giữ cục bộ.
+- Local ngày 08-12-2026: PROD ba pass; BUGGY ba fail tại assertion nội dung thông báo. Ba lần chạy là một lỗi. [Ảnh ca bỏ trống email](screenshots/BUG-006.png) giữ nguyên thông báo lỗi và che nội dung ô nhập.
 - Ảnh hưởng: người dùng thiếu hướng dẫn sửa input. Root cause: chưa xác minh; không kết luận bypass authentication.
 
 ## BUG-007 — Không thể tăng quantity dòng cart

@@ -41,7 +41,11 @@ def _open_cart(cart: CartPage, cart_sync) -> None:
 def test_cart_line_total_matches_price_times_quantity(
     cart_test_page: Page, settings: ToolshopSettings, cleanup_cart, cart_sync, quantity: int
 ) -> None:
-    """Line and cart totals match the selected unit price times quantity."""
+    """Objective: Verify the subtotal and cart total for different quantities.
+
+    Precondition: A fresh account has an empty cart and an in-stock product is available.
+    Expected result: The line subtotal and cart total equal the unit price times quantity.
+    """
     product = open_available_product(cart_test_page, settings)
     name = product.get_name().strip()
     unit_price = _money(product.get_price())

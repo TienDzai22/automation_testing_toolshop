@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from playwright.sync_api import Locator, Page, Response
 
 from src.config.settings import ToolshopSettings
@@ -46,7 +48,6 @@ class BasePage:
         with the public BUGGY deployment verified in Phase 7.
         """
 
-        return self.page.locator(
-            "footer a[href='https://github.com/testsmith-io/practice-software-testing'], "
-            "a[data-test='footer-learn-github'][href='https://github.com/testsmith-io/practice-software-testing']"
-        )
+        url = self.settings.github_footer_url
+        targets = ", ".join(f"[href={json.dumps(link, ensure_ascii=False)}]" for link in (url, f"{url}/"))
+        return self.page.locator(f"footer a:is({targets}), a[data-test='footer-learn-github']:is({targets})")
