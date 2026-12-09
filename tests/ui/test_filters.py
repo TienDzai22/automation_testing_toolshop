@@ -89,7 +89,7 @@ def test_brand_filter_displays_only_selected_brand(page: Page, settings: Toolsho
     brand = initial_products[0].get('brand')
     assert isinstance(brand, dict) and brand.get('id') is not None, 'Product must expose a brand ID.'
     brand_id = str(brand['id'])
-    checkbox = page.locator(f'input[name="brand_id"][value="{brand_id}"]')
+    checkbox = home.brand_filter_by_id(brand_id)
     expect(checkbox).to_be_visible()
     with page.expect_request(
         lambda request: 'by_brand' in (_filter_parameters(request, settings) or {})

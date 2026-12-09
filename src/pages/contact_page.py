@@ -14,6 +14,7 @@ class ContactPage(BasePage):
         self.last_name_input = self.by_test_id("last-name")
         self.email_input = self.by_test_id("email")
         self.subject_select = self.by_test_id("subject")
+        self.selected_subject = self.subject_select.locator("option:checked")
         self.message_input = self.by_test_id("message")
         self.attachment_input = self.by_test_id("attachment")
         self.submit_button = self.by_test_id("contact-submit")
