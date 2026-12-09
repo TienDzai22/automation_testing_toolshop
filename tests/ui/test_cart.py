@@ -56,9 +56,8 @@ def test_cart_line_total_matches_price_times_quantity(
     _open_cart(cart, cart_sync)
     expect(cart.product_titles.first).to_have_text(name)
     expect(cart.quantity_inputs.first).to_have_value(str(quantity))
-    row = cart.product_titles.first.locator('xpath=ancestor::tr')
     expected_total = unit_price * quantity
-    subtotal = row.locator('td').nth(-2)
+    subtotal = cart.first_line_subtotal
     expect(subtotal).to_contain_text(f'{expected_total:.2f}')
     line_total = _money(subtotal.inner_text())
     assert line_total == expected_total, f'Line total {line_total} differs from expected {expected_total}.'

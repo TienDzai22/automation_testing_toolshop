@@ -52,7 +52,7 @@ def test_contact_zero_byte_file_can_be_attached_to_completed_form(
 
     expect(contact.attachment_input).to_have_value(re.compile(r"empty-attachment\.txt$"))
     assert contact.attachment_input.evaluate("input => input.files[0].size") == 0
-    expect(contact.subject_select.locator('option:checked')).to_have_text('Customer service')
+    expect(contact.selected_subject).to_have_text('Customer service')
     expect(contact.subject_select).to_have_value('customer-service')
     contact.submit()
     expect(contact.result_message.first).to_be_visible()

@@ -17,6 +17,8 @@ class CartPage(BasePage):
         self.cart_link = self.page.get_by_role("link", name=re.compile(r"cart", re.IGNORECASE))
         self.cart_rows = self.page.get_by_role("row")
         self.product_titles = self.by_test_id("product-title")
+        self.product_rows = self.product_titles.locator("xpath=ancestor::tr")
+        self.first_line_subtotal = self.product_rows.first.locator("td").nth(-2)
         self.quantity_inputs = self.by_test_id("product-quantity")
         self.remove_buttons = self.page.locator("table tbody tr td:last-child .btn-danger")
         self.checkout_button = self.page.get_by_role(

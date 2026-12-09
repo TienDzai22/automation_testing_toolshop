@@ -26,6 +26,11 @@ class HomePage(BasePage):
         self.product_headings = self.page.get_by_role("heading", level=5)
         self.category_filters = self.page.locator("input[name='category_id']")
         self.leaf_category_filters = self.page.locator("ul input[name='category_id']")
+        self.brand_filters = self.page.locator('input[name="brand_id"]')
+
+    def brand_filter_by_id(self, brand_id: str) -> Locator:
+        """Return the brand checkbox identified by the current catalogue response."""
+        return self.brand_filters.and_(self.page.locator(f'[value="{brand_id}"]'))
 
     def open(self) -> None:
         """Open the configured Toolshop home route."""
